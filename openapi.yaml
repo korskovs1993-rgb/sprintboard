@@ -1,31 +1,980 @@
-openapi: 3.0.3
+openapi: "3.0.3"
 info:
-  title: SprintBoard API
-  version: 0.1.0
-  description: Дополните спецификацию по docs/requirements.md. Начните до реализации API.
-servers:
-  - url: http://127.0.0.1:8000
+  title: "SprintBoard API"
+  version: "1.0.0"
+  description: "Session-based task tracker. Send JSON objects for POST and PATCH. Text is trimmed. List filters combine with AND. Unknown or repeated query parameters are rejected. Numeric query values use up to nine ASCII digits."
+servers: [{"url":"http://127.0.0.1:8000"}]
+security: [{"sessionAuth":[]}]
 paths:
   /api/health/:
     get:
-      operationId: health
+      operationId: "health"
+      summary: "Check availability"
       security: []
       responses:
         '200':
-          description: Сервер работает
+          description: "Success"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/Health"}}}
+        '405':
+          description: "method_not_allowed"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error405MethodNotAllowed"}}
+  /api/auth/csrf/:
+    get:
+      operationId: "csrf"
+      summary: "Get token and set csrftoken cookie"
+      security: []
+      responses:
+        '200':
+          description: "Success"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/Token"}}}
+        '405':
+          description: "method_not_allowed"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error405MethodNotAllowed"}}
+  /api/auth/register/:
+    post:
+      operationId: "register"
+      summary: "Register without signing in"
+      security: []
+      parameters: [{"$ref":"#/components/parameters/csrf"}]
+      requestBody:
+        required: true
+        content: {"application/json":{"schema":{"$ref":"#/components/schemas/Credentials"}}}
+      responses:
+        '201':
+          description: "Success"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/User"}}}
+        '400':
+          description: "invalid_json, invalid_fields, invalid_value, invalid_password"
           content:
             application/json:
               schema:
-                type: object
-                required: [status]
-                additionalProperties: false
-                properties:
-                  status:
-                    type: string
-                    enum: [ok]
+                $ref: "#/components/schemas/Error400InvalidJsonInvalidFieldsInvalidValueInvalidPassword"
+        '403':
+          description: "csrf_failed"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/Error403CsrfFailed"}}}
+        '405':
+          description: "method_not_allowed"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error405MethodNotAllowed"}}
+        '409':
+          description: "username_taken"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error409UsernameTaken"}}
+        '415':
+          description: "unsupported_media_type"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error415UnsupportedMediaType"}}
+  /api/auth/login/:
+    post:
+      operationId: "login"
+      summary: "Start session and rotate CSRF token"
+      security: []
+      parameters: [{"$ref":"#/components/parameters/csrf"}]
+      requestBody:
+        required: true
+        content: {"application/json":{"schema":{"$ref":"#/components/schemas/Credentials"}}}
+      responses:
+        '200':
+          description: "Success"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/User"}}}
+        '400':
+          description: "invalid_json, invalid_fields, invalid_value"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error400InvalidJsonInvalidFieldsInvalidValue"}
+        '401':
+          description: "invalid_credentials"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error401InvalidCredentials"}}
+        '403':
+          description: "csrf_failed"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/Error403CsrfFailed"}}}
+        '405':
+          description: "method_not_allowed"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error405MethodNotAllowed"}}
+        '415':
+          description: "unsupported_media_type"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error415UnsupportedMediaType"}}
+  /api/auth/logout/:
+    post:
+      operationId: "logout"
+      summary: "End session"
+      parameters: [{"$ref":"#/components/parameters/csrf"}]
+      responses:
+        '204': {"description":"No content"}
+        '401':
+          description: "authentication_required"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error401AuthenticationRequired"}}
+        '403':
+          description: "csrf_failed"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/Error403CsrfFailed"}}}
+        '405':
+          description: "method_not_allowed"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error405MethodNotAllowed"}}
+  /api/auth/me/:
+    get:
+      operationId: "me"
+      summary: "Get current user"
+      responses:
+        '200':
+          description: "Success"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/User"}}}
+        '401':
+          description: "authentication_required"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error401AuthenticationRequired"}}
+        '405':
+          description: "method_not_allowed"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error405MethodNotAllowed"}}
+  /api/projects/:
+    get:
+      operationId: "listProjects"
+      summary: "List own and joined projects, newest first"
+      parameters:
+        - {"$ref":"#/components/parameters/page"}
+        - {"$ref":"#/components/parameters/page_size"}
+      responses:
+        '200':
+          description: "Success"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/ProjectPage"}}}
+        '400':
+          description: "invalid_query"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/Error400InvalidQuery"}}}
+        '401':
+          description: "authentication_required"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error401AuthenticationRequired"}}
+        '405':
+          description: "method_not_allowed"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error405MethodNotAllowed"}}
+    post:
+      operationId: "createProject"
+      summary: "Create project and join as owner"
+      parameters: [{"$ref":"#/components/parameters/csrf"}]
+      requestBody:
+        required: true
+        content: {"application/json":{"schema":{"$ref":"#/components/schemas/ProjectCreate"}}}
+      responses:
+        '201':
+          description: "Success"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/Project"}}}
+        '400':
+          description: "invalid_json, invalid_fields, invalid_value"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error400InvalidJsonInvalidFieldsInvalidValue"}
+        '401':
+          description: "authentication_required"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error401AuthenticationRequired"}}
+        '403':
+          description: "csrf_failed"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/Error403CsrfFailed"}}}
+        '405':
+          description: "method_not_allowed"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error405MethodNotAllowed"}}
+        '415':
+          description: "unsupported_media_type"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error415UnsupportedMediaType"}}
+  /api/projects/{project_id}/:
+    get:
+      operationId: "getProject"
+      summary: "Read accessible project"
+      parameters: [{"$ref":"#/components/parameters/project_id"}]
+      responses:
+        '200':
+          description: "Success"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/Project"}}}
+        '401':
+          description: "authentication_required"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error401AuthenticationRequired"}}
+        '404':
+          description: "not_found"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/Error404NotFound"}}}
+        '405':
+          description: "method_not_allowed"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error405MethodNotAllowed"}}
+    patch:
+      operationId: "updateProject"
+      summary: "Owner edits settings, archives or reopens project"
+      parameters:
+        - {"$ref":"#/components/parameters/project_id"}
+        - {"$ref":"#/components/parameters/csrf"}
+      requestBody:
+        required: true
+        content: {"application/json":{"schema":{"$ref":"#/components/schemas/ProjectPatch"}}}
+      responses:
+        '200':
+          description: "Success"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/Project"}}}
+        '400':
+          description: "invalid_json, invalid_fields, invalid_value"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error400InvalidJsonInvalidFieldsInvalidValue"}
+        '401':
+          description: "authentication_required"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error401AuthenticationRequired"}}
+        '403':
+          description: "csrf_failed, forbidden"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error403CsrfFailedForbidden"}}
+        '404':
+          description: "not_found"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/Error404NotFound"}}}
+        '405':
+          description: "method_not_allowed"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error405MethodNotAllowed"}}
+        '415':
+          description: "unsupported_media_type"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error415UnsupportedMediaType"}}
+  /api/projects/{project_id}/members/:
+    get:
+      operationId: "listMembers"
+      summary: "List members by ascending user ID"
+      parameters:
+        - {"$ref":"#/components/parameters/project_id"}
+        - {"$ref":"#/components/parameters/page"}
+        - {"$ref":"#/components/parameters/page_size"}
+      responses:
+        '200':
+          description: "Success"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/MemberPage"}}}
+        '400':
+          description: "invalid_query"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/Error400InvalidQuery"}}}
+        '401':
+          description: "authentication_required"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error401AuthenticationRequired"}}
+        '404':
+          description: "not_found"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/Error404NotFound"}}}
+        '405':
+          description: "method_not_allowed"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error405MethodNotAllowed"}}
+    post:
+      operationId: "addMember"
+      summary: "Owner adds a registered user"
+      parameters:
+        - {"$ref":"#/components/parameters/project_id"}
+        - {"$ref":"#/components/parameters/csrf"}
+      requestBody:
+        required: true
+        content: {"application/json":{"schema":{"$ref":"#/components/schemas/MemberAdd"}}}
+      responses:
+        '201':
+          description: "Success"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/Member"}}}
+        '400':
+          description: "invalid_json, invalid_fields, invalid_value"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error400InvalidJsonInvalidFieldsInvalidValue"}
+        '401':
+          description: "authentication_required"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error401AuthenticationRequired"}}
+        '403':
+          description: "csrf_failed, forbidden"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error403CsrfFailedForbidden"}}
+        '404':
+          description: "not_found, user_not_found"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error404NotFoundUserNotFound"}}
+        '405':
+          description: "method_not_allowed"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error405MethodNotAllowed"}}
+        '409':
+          description: "project_archived, membership_exists"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error409ProjectArchivedMembershipExists"}}
+        '415':
+          description: "unsupported_media_type"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error415UnsupportedMediaType"}}
+  /api/projects/{project_id}/members/{user_id}/:
+    delete:
+      operationId: "removeMember"
+      summary: "Owner removes a member without assignments"
+      parameters:
+        - {"$ref":"#/components/parameters/project_id"}
+        - {"$ref":"#/components/parameters/user_id"}
+        - {"$ref":"#/components/parameters/csrf"}
+      responses:
+        '204': {"description":"No content"}
+        '401':
+          description: "authentication_required"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error401AuthenticationRequired"}}
+        '403':
+          description: "csrf_failed, forbidden"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error403CsrfFailedForbidden"}}
+        '404':
+          description: "not_found"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/Error404NotFound"}}}
+        '405':
+          description: "method_not_allowed"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error405MethodNotAllowed"}}
+        '409':
+          description: "project_archived, owner_required, member_in_use"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error409ProjectArchivedOwnerRequiredMemberInUse"}
+  /api/projects/{project_id}/summary/:
+    get:
+      operationId: "summary"
+      summary: "Count project tasks by status and overdue tasks"
+      parameters: [{"$ref":"#/components/parameters/project_id"}]
+      responses:
+        '200':
+          description: "Success"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/Summary"}}}
+        '400':
+          description: "invalid_query"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/Error400InvalidQuery"}}}
+        '401':
+          description: "authentication_required"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error401AuthenticationRequired"}}
+        '404':
+          description: "not_found"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/Error404NotFound"}}}
+        '405':
+          description: "method_not_allowed"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error405MethodNotAllowed"}}
+  /api/projects/{project_id}/tasks/:
+    get:
+      operationId: "listTasks"
+      summary: "Newest first. Search title or description. Overdue means unfinished and due before today in UTC."
+      parameters:
+        - {"$ref":"#/components/parameters/project_id"}
+        - {"$ref":"#/components/parameters/page"}
+        - {"$ref":"#/components/parameters/page_size"}
+        - {"$ref":"#/components/parameters/status"}
+        - {"$ref":"#/components/parameters/priority"}
+        - {"$ref":"#/components/parameters/assignee_id"}
+        - {"$ref":"#/components/parameters/q"}
+        - {"$ref":"#/components/parameters/overdue"}
+      responses:
+        '200':
+          description: "Success"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/TaskPage"}}}
+        '400':
+          description: "invalid_query"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/Error400InvalidQuery"}}}
+        '401':
+          description: "authentication_required"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error401AuthenticationRequired"}}
+        '404':
+          description: "not_found"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/Error404NotFound"}}}
+        '405':
+          description: "method_not_allowed"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error405MethodNotAllowed"}}
+    post:
+      operationId: "createTask"
+      summary: "Create todo task with default medium priority"
+      parameters:
+        - {"$ref":"#/components/parameters/project_id"}
+        - {"$ref":"#/components/parameters/csrf"}
+      requestBody:
+        required: true
+        content: {"application/json":{"schema":{"$ref":"#/components/schemas/TaskCreate"}}}
+      responses:
+        '201':
+          description: "Success"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/Task"}}}
+        '400':
+          description: "invalid_json, invalid_fields, invalid_value, invalid_assignee"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error400InvalidJsonInvalidFieldsInvalidValueInvalidAssignee"
+        '401':
+          description: "authentication_required"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error401AuthenticationRequired"}}
+        '403':
+          description: "csrf_failed"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/Error403CsrfFailed"}}}
+        '404':
+          description: "not_found"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/Error404NotFound"}}}
+        '405':
+          description: "method_not_allowed"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error405MethodNotAllowed"}}
+        '409':
+          description: "project_archived"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error409ProjectArchived"}}
+        '415':
+          description: "unsupported_media_type"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error415UnsupportedMediaType"}}
+  /api/tasks/{task_id}/:
+    get:
+      operationId: "getTask"
+      summary: "Read a task"
+      parameters: [{"$ref":"#/components/parameters/task_id"}]
+      responses:
+        '200':
+          description: "Success"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/Task"}}}
+        '401':
+          description: "authentication_required"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error401AuthenticationRequired"}}
+        '404':
+          description: "not_found"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/Error404NotFound"}}}
+        '405':
+          description: "method_not_allowed"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error405MethodNotAllowed"}}
+    patch:
+      operationId: "updateTask"
+      summary: "Edit fields. Null clears assignee or deadline. Unchanged values create no event."
+      parameters: [{"$ref":"#/components/parameters/task_id"},{"$ref":"#/components/parameters/csrf"}]
+      requestBody:
+        required: true
+        content: {"application/json":{"schema":{"$ref":"#/components/schemas/TaskPatch"}}}
+      responses:
+        '200':
+          description: "Success"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/Task"}}}
+        '400':
+          description: "invalid_json, invalid_fields, invalid_value, invalid_assignee"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error400InvalidJsonInvalidFieldsInvalidValueInvalidAssignee"
+        '401':
+          description: "authentication_required"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error401AuthenticationRequired"}}
+        '403':
+          description: "csrf_failed"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/Error403CsrfFailed"}}}
+        '404':
+          description: "not_found"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/Error404NotFound"}}}
+        '405':
+          description: "method_not_allowed"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error405MethodNotAllowed"}}
+        '409':
+          description: "project_archived"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error409ProjectArchived"}}
+        '415':
+          description: "unsupported_media_type"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error415UnsupportedMediaType"}}
+    delete:
+      operationId: "deleteTask"
+      summary: "Owner or reporter deletes a task"
+      parameters: [{"$ref":"#/components/parameters/task_id"},{"$ref":"#/components/parameters/csrf"}]
+      responses:
+        '204': {"description":"No content"}
+        '401':
+          description: "authentication_required"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error401AuthenticationRequired"}}
+        '403':
+          description: "csrf_failed, forbidden"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error403CsrfFailedForbidden"}}
+        '404':
+          description: "not_found"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/Error404NotFound"}}}
+        '405':
+          description: "method_not_allowed"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error405MethodNotAllowed"}}
+        '409':
+          description: "project_archived"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error409ProjectArchived"}}
+  /api/tasks/{task_id}/transition/:
+    post:
+      operationId: "transition"
+      summary: "Move todo to in_progress, in_progress to todo or review, review to in_progress or done, done to todo"
+      parameters: [{"$ref":"#/components/parameters/task_id"},{"$ref":"#/components/parameters/csrf"}]
+      requestBody:
+        required: true
+        content: {"application/json":{"schema":{"$ref":"#/components/schemas/Transition"}}}
+      responses:
+        '200':
+          description: "Success"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/Task"}}}
+        '400':
+          description: "invalid_json, invalid_fields, invalid_value"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error400InvalidJsonInvalidFieldsInvalidValue"}
+        '401':
+          description: "authentication_required"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error401AuthenticationRequired"}}
+        '403':
+          description: "csrf_failed"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/Error403CsrfFailed"}}}
+        '404':
+          description: "not_found"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/Error404NotFound"}}}
+        '405':
+          description: "method_not_allowed"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error405MethodNotAllowed"}}
+        '409':
+          description: "project_archived, invalid_transition"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error409ProjectArchivedInvalidTransition"}}
+        '415':
+          description: "unsupported_media_type"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error415UnsupportedMediaType"}}
+  /api/tasks/{task_id}/comments/:
+    get:
+      operationId: "listComments"
+      summary: "List comments, oldest first"
+      parameters:
+        - {"$ref":"#/components/parameters/task_id"}
+        - {"$ref":"#/components/parameters/page"}
+        - {"$ref":"#/components/parameters/page_size"}
+      responses:
+        '200':
+          description: "Success"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/CommentPage"}}}
+        '400':
+          description: "invalid_query"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/Error400InvalidQuery"}}}
+        '401':
+          description: "authentication_required"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error401AuthenticationRequired"}}
+        '404':
+          description: "not_found"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/Error404NotFound"}}}
+        '405':
+          description: "method_not_allowed"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error405MethodNotAllowed"}}
+    post:
+      operationId: "addComment"
+      summary: "Add a comment"
+      parameters: [{"$ref":"#/components/parameters/task_id"},{"$ref":"#/components/parameters/csrf"}]
+      requestBody:
+        required: true
+        content: {"application/json":{"schema":{"$ref":"#/components/schemas/CommentCreate"}}}
+      responses:
+        '201':
+          description: "Success"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/Comment"}}}
+        '400':
+          description: "invalid_json, invalid_fields, invalid_value"
+          content:
+            application/json:
+              schema: {"$ref":"#/components/schemas/Error400InvalidJsonInvalidFieldsInvalidValue"}
+        '401':
+          description: "authentication_required"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error401AuthenticationRequired"}}
+        '403':
+          description: "csrf_failed"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/Error403CsrfFailed"}}}
+        '404':
+          description: "not_found"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/Error404NotFound"}}}
+        '405':
+          description: "method_not_allowed"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error405MethodNotAllowed"}}
+        '409':
+          description: "project_archived"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error409ProjectArchived"}}
+        '415':
+          description: "unsupported_media_type"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error415UnsupportedMediaType"}}
+  /api/tasks/{task_id}/history/:
+    get:
+      operationId: "listHistory"
+      summary: "List task events, oldest first"
+      parameters:
+        - {"$ref":"#/components/parameters/task_id"}
+        - {"$ref":"#/components/parameters/page"}
+        - {"$ref":"#/components/parameters/page_size"}
+      responses:
+        '200':
+          description: "Success"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/EventPage"}}}
+        '400':
+          description: "invalid_query"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/Error400InvalidQuery"}}}
+        '401':
+          description: "authentication_required"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error401AuthenticationRequired"}}
+        '404':
+          description: "not_found"
+          content: {"application/json":{"schema":{"$ref":"#/components/schemas/Error404NotFound"}}}
+        '405':
+          description: "method_not_allowed"
+          content:
+            application/json: {"schema":{"$ref":"#/components/schemas/Error405MethodNotAllowed"}}
 components:
-  securitySchemes:
-    sessionAuth:
-      type: apiKey
-      in: cookie
-      name: sessionid
+  securitySchemes: {"sessionAuth":{"type":"apiKey","in":"cookie","name":"sessionid"}}
+  parameters:
+    csrf:
+      name: "X-CSRFToken"
+      in: "header"
+      required: true
+      description: "Token matching the csrftoken cookie. Refresh after login."
+      schema: {"type":"string"}
+    project_id:
+      name: "project_id"
+      in: "path"
+      required: true
+      schema: {"type":"integer","minimum":1}
+    task_id:
+      name: "task_id"
+      in: "path"
+      required: true
+      schema: {"type":"integer","minimum":1}
+    user_id:
+      name: "user_id"
+      in: "path"
+      required: true
+      schema: {"type":"integer","minimum":1}
+    page:
+      name: "page"
+      in: "query"
+      schema: {"type":"integer","minimum":1,"maximum":999999999,"default":1}
+    page_size:
+      name: "page_size"
+      in: "query"
+      schema: {"type":"integer","minimum":1,"maximum":100,"default":20}
+    status:
+      name: "status"
+      in: "query"
+      schema: {"type":"string","enum":["todo","in_progress","review","done"]}
+    priority:
+      name: "priority"
+      in: "query"
+      schema: {"type":"string","enum":["low","medium","high"]}
+    assignee_id:
+      name: "assignee_id"
+      in: "query"
+      schema: {"type":"integer","minimum":1,"maximum":999999999}
+    q: {"name":"q","in":"query","schema":{"type":"string","minLength":1,"maxLength":200}}
+    overdue: {"name":"overdue","in":"query","schema":{"type":"boolean"}}
+  schemas:
+    Health:
+      type: "object"
+      additionalProperties: false
+      required: ["status"]
+      properties: {"status":{"type":"string","enum":["ok"]}}
+    Token:
+      type: "object"
+      additionalProperties: false
+      required: ["csrfToken"]
+      properties: {"csrfToken":{"type":"string"}}
+    Credentials:
+      type: "object"
+      additionalProperties: false
+      required: ["username","password"]
+      properties:
+        username: {"type":"string","minLength":3,"maxLength":30,"pattern":"^[A-Za-z0-9_.-]+$"}
+        password: {"type":"string","minLength":8,"maxLength":128,"format":"password","writeOnly":true}
+    User:
+      type: "object"
+      additionalProperties: false
+      required: ["id","username"]
+      properties:
+        id: {"type":"integer","minimum":1}
+        username: {"type":"string","minLength":3,"maxLength":30,"pattern":"^[A-Za-z0-9_.-]+$"}
+    ProjectCreate:
+      type: "object"
+      additionalProperties: false
+      required: ["name"]
+      properties:
+        name: {"type":"string","minLength":1,"maxLength":100}
+        description: {"type":"string","minLength":0,"maxLength":2000}
+    ProjectPatch:
+      type: "object"
+      additionalProperties: false
+      properties:
+        name: {"type":"string","minLength":1,"maxLength":100}
+        description: {"type":"string","minLength":0,"maxLength":2000}
+        archived: {"type":"boolean"}
+      minProperties: 1
+    Project:
+      type: "object"
+      additionalProperties: false
+      required: ["id","name","description","archived","owner_id","created_at"]
+      properties:
+        id: {"type":"integer","minimum":1}
+        name: {"type":"string","minLength":1,"maxLength":100}
+        description: {"type":"string","minLength":0,"maxLength":2000}
+        archived: {"type":"boolean"}
+        owner_id: {"type":"integer","minimum":1}
+        created_at: {"type":"string","format":"date-time"}
+    MemberAdd:
+      type: "object"
+      additionalProperties: false
+      required: ["username"]
+      properties:
+        username: {"type":"string","minLength":3,"maxLength":30,"pattern":"^[A-Za-z0-9_.-]+$"}
+    Member:
+      type: "object"
+      additionalProperties: false
+      required: ["id","username","role"]
+      properties:
+        id: {"type":"integer","minimum":1}
+        username: {"type":"string","minLength":3,"maxLength":30,"pattern":"^[A-Za-z0-9_.-]+$"}
+        role: {"type":"string","enum":["owner","member"]}
+    TaskCreate:
+      type: "object"
+      additionalProperties: false
+      required: ["title"]
+      properties:
+        title: {"type":"string","minLength":1,"maxLength":200}
+        description: {"type":"string","minLength":0,"maxLength":10000}
+        priority: {"type":"string","enum":["low","medium","high"]}
+        assignee_id: {"type":"integer","minimum":1,"nullable":true}
+        due_date: {"type":"string","format":"date","nullable":true}
+    TaskPatch:
+      type: "object"
+      additionalProperties: false
+      properties:
+        title: {"type":"string","minLength":1,"maxLength":200}
+        description: {"type":"string","minLength":0,"maxLength":10000}
+        priority: {"type":"string","enum":["low","medium","high"]}
+        assignee_id: {"type":"integer","minimum":1,"nullable":true}
+        due_date: {"type":"string","format":"date","nullable":true}
+      minProperties: 1
+    Task:
+      type: "object"
+      additionalProperties: false
+      required: ["id","project_id","reporter_id","title","description","priority","assignee_id","due_date","status","created_at","updated_at"]
+      properties:
+        id: {"type":"integer","minimum":1}
+        project_id: {"type":"integer","minimum":1}
+        reporter_id: {"type":"integer","minimum":1}
+        title: {"type":"string","minLength":1,"maxLength":200}
+        description: {"type":"string","minLength":0,"maxLength":10000}
+        priority: {"type":"string","enum":["low","medium","high"]}
+        assignee_id: {"type":"integer","minimum":1,"nullable":true}
+        due_date: {"type":"string","format":"date","nullable":true}
+        status: {"type":"string","enum":["todo","in_progress","review","done"]}
+        created_at: {"type":"string","format":"date-time"}
+        updated_at: {"type":"string","format":"date-time"}
+    Transition:
+      type: "object"
+      additionalProperties: false
+      required: ["status"]
+      properties: {"status":{"type":"string","enum":["todo","in_progress","review","done"]}}
+    CommentCreate:
+      type: "object"
+      additionalProperties: false
+      required: ["text"]
+      properties: {"text":{"type":"string","minLength":1,"maxLength":2000}}
+    Comment:
+      type: "object"
+      additionalProperties: false
+      required: ["id","task_id","author_id","text","created_at"]
+      properties:
+        id: {"type":"integer","minimum":1}
+        task_id: {"type":"integer","minimum":1}
+        author_id: {"type":"integer","minimum":1}
+        text: {"type":"string","minLength":1,"maxLength":2000}
+        created_at: {"type":"string","format":"date-time"}
+    Event:
+      type: "object"
+      additionalProperties: false
+      required: ["id","task_id","actor_id","kind","data","created_at"]
+      properties:
+        id: {"type":"integer","minimum":1}
+        task_id: {"type":"integer","minimum":1}
+        actor_id: {"type":"integer","minimum":1}
+        kind:
+          type: "string"
+          enum: ["task_created","task_updated","status_changed","comment_added"]
+        data:
+          type: "object"
+          oneOf:
+            - {"type":"object","maxProperties":0}
+            - {"type":"object","additionalProperties":false,"required":["changes"],"properties":{"changes":{"type":"object","additionalProperties":false,"properties":{"title":{"type":"object","additionalProperties":false,"required":["old","new"],"properties":{"old":{"type":"string","minLength":1,"maxLength":200},"new":{"type":"string","minLength":1,"maxLength":200}}},"description":{"type":"object","additionalProperties":false,"required":["old","new"],"properties":{"old":{"type":"string","minLength":0,"maxLength":10000},"new":{"type":"string","minLength":0,"maxLength":10000}}},"priority":{"type":"object","additionalProperties":false,"required":["old","new"],"properties":{"old":{"type":"string","enum":["low","medium","high"]},"new":{"type":"string","enum":["low","medium","high"]}}},"assignee_id":{"type":"object","additionalProperties":false,"required":["old","new"],"properties":{"old":{"type":"integer","minimum":1,"nullable":true},"new":{"type":"integer","minimum":1,"nullable":true}}},"due_date":{"type":"object","additionalProperties":false,"required":["old","new"],"properties":{"old":{"type":"string","format":"date","nullable":true},"new":{"type":"string","format":"date","nullable":true}}}},"minProperties":1}}}
+            - {"type":"object","additionalProperties":false,"required":["from","to"],"properties":{"from":{"type":"string","enum":["todo","in_progress","review","done"]},"to":{"type":"string","enum":["todo","in_progress","review","done"]}}}
+            - {"type":"object","additionalProperties":false,"required":["comment_id"],"properties":{"comment_id":{"type":"integer","minimum":1}}}
+        created_at: {"type":"string","format":"date-time"}
+    Summary:
+      type: "object"
+      additionalProperties: false
+      required: ["total","by_status","overdue"]
+      properties:
+        total: {"type":"integer","minimum":0}
+        by_status:
+          type: "object"
+          additionalProperties: false
+          required: ["todo","in_progress","review","done"]
+          properties:
+            todo: {"type":"integer","minimum":0}
+            in_progress: {"type":"integer","minimum":0}
+            review: {"type":"integer","minimum":0}
+            done: {"type":"integer","minimum":0}
+        overdue: {"type":"integer","minimum":0}
+    ProjectPage:
+      type: "object"
+      additionalProperties: false
+      required: ["count","results"]
+      properties:
+        count: {"type":"integer","minimum":0}
+        results: {"type":"array","items":{"$ref":"#/components/schemas/Project"}}
+    MemberPage:
+      type: "object"
+      additionalProperties: false
+      required: ["count","results"]
+      properties:
+        count: {"type":"integer","minimum":0}
+        results: {"type":"array","items":{"$ref":"#/components/schemas/Member"}}
+    TaskPage:
+      type: "object"
+      additionalProperties: false
+      required: ["count","results"]
+      properties:
+        count: {"type":"integer","minimum":0}
+        results: {"type":"array","items":{"$ref":"#/components/schemas/Task"}}
+    CommentPage:
+      type: "object"
+      additionalProperties: false
+      required: ["count","results"]
+      properties:
+        count: {"type":"integer","minimum":0}
+        results: {"type":"array","items":{"$ref":"#/components/schemas/Comment"}}
+    EventPage:
+      type: "object"
+      additionalProperties: false
+      required: ["count","results"]
+      properties:
+        count: {"type":"integer","minimum":0}
+        results: {"type":"array","items":{"$ref":"#/components/schemas/Event"}}
+    Error405MethodNotAllowed:
+      type: "object"
+      required: ["error"]
+      additionalProperties: false
+      properties: {"error":{"type":"string","enum":["method_not_allowed"]}}
+    Error400InvalidJsonInvalidFieldsInvalidValueInvalidPassword:
+      type: "object"
+      required: ["error"]
+      additionalProperties: false
+      properties:
+        error:
+          type: "string"
+          enum: ["invalid_json","invalid_fields","invalid_value","invalid_password"]
+    Error403CsrfFailed:
+      type: "object"
+      required: ["error"]
+      additionalProperties: false
+      properties: {"error":{"type":"string","enum":["csrf_failed"]}}
+    Error409UsernameTaken:
+      type: "object"
+      required: ["error"]
+      additionalProperties: false
+      properties: {"error":{"type":"string","enum":["username_taken"]}}
+    Error415UnsupportedMediaType:
+      type: "object"
+      required: ["error"]
+      additionalProperties: false
+      properties: {"error":{"type":"string","enum":["unsupported_media_type"]}}
+    Error400InvalidJsonInvalidFieldsInvalidValue:
+      type: "object"
+      required: ["error"]
+      additionalProperties: false
+      properties: {"error":{"type":"string","enum":["invalid_json","invalid_fields","invalid_value"]}}
+    Error401InvalidCredentials:
+      type: "object"
+      required: ["error"]
+      additionalProperties: false
+      properties: {"error":{"type":"string","enum":["invalid_credentials"]}}
+    Error401AuthenticationRequired:
+      type: "object"
+      required: ["error"]
+      additionalProperties: false
+      properties: {"error":{"type":"string","enum":["authentication_required"]}}
+    Error400InvalidQuery:
+      type: "object"
+      required: ["error"]
+      additionalProperties: false
+      properties: {"error":{"type":"string","enum":["invalid_query"]}}
+    Error404NotFound:
+      type: "object"
+      required: ["error"]
+      additionalProperties: false
+      properties: {"error":{"type":"string","enum":["not_found"]}}
+    Error403CsrfFailedForbidden:
+      type: "object"
+      required: ["error"]
+      additionalProperties: false
+      properties: {"error":{"type":"string","enum":["csrf_failed","forbidden"]}}
+    Error404NotFoundUserNotFound:
+      type: "object"
+      required: ["error"]
+      additionalProperties: false
+      properties: {"error":{"type":"string","enum":["not_found","user_not_found"]}}
+    Error409ProjectArchivedMembershipExists:
+      type: "object"
+      required: ["error"]
+      additionalProperties: false
+      properties: {"error":{"type":"string","enum":["project_archived","membership_exists"]}}
+    Error409ProjectArchivedOwnerRequiredMemberInUse:
+      type: "object"
+      required: ["error"]
+      additionalProperties: false
+      properties:
+        error: {"type":"string","enum":["project_archived","owner_required","member_in_use"]}
+    Error400InvalidJsonInvalidFieldsInvalidValueInvalidAssignee:
+      type: "object"
+      required: ["error"]
+      additionalProperties: false
+      properties:
+        error:
+          type: "string"
+          enum: ["invalid_json","invalid_fields","invalid_value","invalid_assignee"]
+    Error409ProjectArchived:
+      type: "object"
+      required: ["error"]
+      additionalProperties: false
+      properties: {"error":{"type":"string","enum":["project_archived"]}}
+    Error409ProjectArchivedInvalidTransition:
+      type: "object"
+      required: ["error"]
+      additionalProperties: false
+      properties: {"error":{"type":"string","enum":["project_archived","invalid_transition"]}}
